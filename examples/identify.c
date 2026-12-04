@@ -19,6 +19,7 @@
  */
 
 #define FP_COMPONENT "example-identify"
+#define IDENTIFY_ATTEMPTS 50
 
 #include <stdio.h>
 #include <libfprint/fprint.h>
@@ -33,6 +34,7 @@ typedef struct _IdentifyData
   GCancellable *cancellable;
   unsigned int  sigint_handler;
   int           ret_value;
+  unsigned int  attempts;
 } IdentifyData;
 
 static void
@@ -84,7 +86,6 @@ on_identify_completed (FpDevice *dev, GAsyncResult *res, void *user_data)
   g_autoptr(FpPrint) print = NULL;
   g_autoptr(FpPrint) match = NULL;
   g_autoptr(GError) error = NULL;
-  char buffer[20];
 
   if (!fp_device_identify_finish (dev, res, &match, &print, &error))
     {
@@ -98,14 +99,17 @@ on_identify_completed (FpDevice *dev, GAsyncResult *res, void *user_data)
         }
     }
 
-  g_print ("Identify again? [Y/n]? ");
-  if (fgets (buffer, sizeof (buffer), stdin) &&
-      (buffer[0] == 'Y' || buffer[0] == 'y' || buffer[0] == '\n'))
+  identify_data->attempts++;
+  g_print ("Identify attempt %u of %d complete\n",
+           identify_data->attempts, IDENTIFY_ATTEMPTS);
+
+  if (identify_data->attempts < IDENTIFY_ATTEMPTS)
     {
       start_identification (dev, identify_data);
       return;
     }
 
+  g_print ("Finished %d identification attempts\n", IDENTIFY_ATTEMPTS);
   identify_quit (dev, identify_data);
 }
 

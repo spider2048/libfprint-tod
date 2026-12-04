@@ -20,6 +20,7 @@
  */
 
 #define FP_COMPONENT "example-verify"
+#define VERIFY_ATTEMPTS 50
 
 #include <stdio.h>
 #include <libfprint/fprint.h>
@@ -35,6 +36,7 @@ typedef struct _VerifyData
   unsigned int  sigint_handler;
   FpFinger      finger;
   int           ret_value;
+  unsigned int  attempts;
 } VerifyData;
 
 static void
@@ -85,7 +87,6 @@ on_verify_completed (FpDevice *dev, GAsyncResult *res, void *user_data)
 
   g_autoptr(FpPrint) print = NULL;
   g_autoptr(GError) error = NULL;
-  char buffer[20];
   gboolean match;
 
   if (!fp_device_verify_finish (dev, res, &match, &print, &error))
@@ -100,14 +101,17 @@ on_verify_completed (FpDevice *dev, GAsyncResult *res, void *user_data)
         }
     }
 
-  g_print ("Verify again? [Y/n]? ");
-  if (fgets (buffer, sizeof (buffer), stdin) &&
-      (buffer[0] == 'Y' || buffer[0] == 'y' || buffer[0] == '\n'))
+  verify_data->attempts++;
+  g_print ("Verify attempt %u of %d complete\n",
+           verify_data->attempts, VERIFY_ATTEMPTS);
+
+  if (verify_data->attempts < VERIFY_ATTEMPTS)
     {
       start_verification (dev, verify_data);
       return;
     }
 
+  g_print ("Finished %d verification attempts\n", VERIFY_ATTEMPTS);
   verify_quit (dev, verify_data);
 }
 

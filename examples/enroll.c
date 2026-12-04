@@ -102,6 +102,19 @@ on_enroll_completed (FpDevice *dev, GAsyncResult *res, void *user_data)
                    enroll_data);
 }
 
+static gboolean
+confirm_stage (gint completed_stages, gint total_stages)
+{
+  char buffer[16];
+
+  g_print ("Accept scan %d of %d into the database? [Y/n] ",
+           completed_stages, total_stages);
+  if (!fgets (buffer, sizeof (buffer), stdin))
+    return FALSE;
+
+  return buffer[0] == 'Y' || buffer[0] == 'y' || buffer[0] == '\n';
+}
+
 static void
 on_enroll_progress (FpDevice *device,
                     gint      completed_stages,
@@ -109,6 +122,9 @@ on_enroll_progress (FpDevice *device,
                     gpointer  user_data,
                     GError   *error)
 {
+  EnrollData *enroll_data = user_data;
+  gint total_stages = fp_device_get_nr_enroll_stages (device);
+
   if (error)
     {
       g_warning ("Enroll stage %d of %d failed with error %s",
@@ -123,7 +139,14 @@ on_enroll_progress (FpDevice *device,
     printf ("Wrote scanned image to enrolled.pgm\n");
 
   printf ("Enroll stage %d of %d passed. Yay!\n", completed_stages,
-          fp_device_get_nr_enroll_stages (device));
+          total_stages);
+
+  if (!confirm_stage (completed_stages, total_stages))
+    {
+      g_warning ("Scan rejected, cancelling enrollment");
+      enroll_data->ret_value = EXIT_FAILURE;
+      g_cancellable_cancel (enroll_data->cancellable);
+    }
 }
 
 static gboolean
@@ -196,7 +219,7 @@ on_device_opened (FpDevice *dev, GAsyncResult *res, void *user_data)
 
   print_template = print_create_template (dev, enroll_data->finger, enroll_data->update_fingerprint);
   fp_device_enroll (dev, print_template, enroll_data->cancellable,
-                    on_enroll_progress, NULL, NULL,
+                    on_enroll_progress, enroll_data, NULL,
                     (GAsyncReadyCallback) on_enroll_completed,
                     enroll_data);
 }

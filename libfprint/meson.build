@@ -138,6 +138,10 @@ driver_sources = {
     'fpcmoc': files('drivers/fpcmoc/fpc.c'),
     'realtek': files('drivers/realtek/realtek.c'),
     'focaltech_moc': files('drivers/focaltech_moc/focaltech_moc.c'),
+    'goodixtls': files(
+        'drivers/goodixtls/goodixtls.c',
+        'drivers/goodixtls/goodixtls-match.c',
+    ),
 }
 
 virtual_sdcp_ca_store_resource = gnome.compile_resources(
@@ -212,11 +216,9 @@ if 'sdcp' in driver_helpers or get_option('tod')
         'fpi-sdcp-device.h',
     ]
 
-    if not get_option('tod')
-        libfprint_private_sources += [
-            sdcp_ca_store_resource[0],
-        ]
-    endif
+    libfprint_sources += [
+        sdcp_ca_store_resource[0],
+    ]
 endif
 
 fp_enums = gnome.mkenums_simple('fp-enums',
@@ -266,6 +268,23 @@ drivers_sources += configure_file(input: 'empty_file',
         '\n'.join(drivers_type_list + [] + drivers_type_func)
     ])
 
+sigfm_deps = []
+libsigfm = []
+have_sigfm = false
+if 'goodixtls' in drivers
+    have_sigfm = true
+    opencv_dep = dependency('opencv5', required: false, static: false)
+    if not opencv_dep.found()
+        opencv_dep = dependency('opencv4', required: true, static: false)
+    endif
+    sigfm_deps = [opencv_dep]
+    libsigfm = static_library('sigfm',
+        files('sigfm/sigfm.cpp'),
+        dependencies: [opencv_dep],
+        cpp_args: ['-std=c++17'],
+        install: false)
+endif
+
 deps = [
     enums_dep,
     gio_dep,
@@ -273,7 +292,7 @@ deps = [
     gobject_dep,
     gusb_dep,
     mathlib_dep,
-] + optional_deps
+] + optional_deps + sigfm_deps
 
 # These are empty and only exist so that the include directories are created
 # in the build tree. This silences a build time warning.
@@ -307,6 +326,12 @@ libfprint_private = static_library('fprint-private',
     link_with: libnbis,
     install: false)
 
+if have_sigfm
+    drivers_link_with = [libfprint_private, libsigfm]
+else
+    drivers_link_with = [libfprint_private]
+endif
+
 if get_option('tod')
     subdir('tod')
 endif
@@ -318,7 +343,7 @@ libfprint_drivers = static_library('fprint-drivers',
     ],
     c_args: drivers_cflags,
     dependencies: deps,
-    link_with: libfprint_private,
+    link_with: drivers_link_with,
     install: false)
 
 mapfile = files('libfprint.ver')[0]
@@ -364,6 +389,15 @@ libfprint_private_dep = declare_dependency(
         libfprint_dep,
     ]
 )
+
+if have_sigfm
+    executable('goodixtls-storage-inspect',
+        files('goodixtls-storage-inspect.c'),
+        dependencies: libfprint_private_dep,
+        link_with: libsigfm,
+        build_by_default: false,
+        install: false)
+endif
 
 udev_hwdb = executable('fprint-list-udev-hwdb',
     'fprint-list-udev-hwdb.c',
