@@ -50,6 +50,11 @@ After a good sample, it waits for the finger to leave before asking for the next
 one. `fprintd-enroll` reports that as `enroll-remove-and-retry`; it does not have
 a Y/n prompt of its own. The prompt in `examples/enroll.c` is a separate tool.
 
+Calibration and post-processing still need some more tweaking and testing. The
+current rules are good enough to make capture usable, but they have not been
+tuned across enough fingers, sensors, and room conditions yet. If a touch is
+accepted too easily or rejected too often, that is the first place to look.
+
 The PSK and firmware checks from the reference scripts are deliberately left
 out. This driver assumes the sensor is already provisioned and only handles the
 normal capture path.
